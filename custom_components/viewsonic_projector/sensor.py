@@ -50,6 +50,11 @@ class ProjectorPowerStatusSensor(SensorEntity):
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, projector.unique_id)})
 
     @property
+    def available(self) -> bool:
+        """Unavailable whenever the projector is."""
+        return self._projector.available
+
+    @property
     def native_value(self) -> str | None:
         """Return the current power status."""
         return POWER_STATUS_MAP.get(self._projector.power_status)

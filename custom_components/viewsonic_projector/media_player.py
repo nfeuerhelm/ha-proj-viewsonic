@@ -37,6 +37,11 @@ _LOGGER = logging.getLogger(__name__)
 # How long to trust an optimistic on/off before accepting the projector's reported power state
 STATE_CHANGE_GRACE = 60.0
 
+# Every packet is: type, 0x14, 0x00, payload length (2 bytes, little-endian), payload, checksum
+PACKET_HEADER_LEN = 5
+PACKET_MARKER = 0x14
+MAX_PAYLOAD_LEN = 64
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -93,10 +98,10 @@ class ViewSonicProjector(MediaPlayerEntity):
 
         self._sock: socket.socket | None = None
         self._connection_est: float | None = None
-        self._timeouts = 0
-        self._max_timeouts = 5
         self._io_lock = asyncio.Lock()
         self._polling = False
+        # Set once the entity is being removed; stops in-flight polls from reconnecting
+        self._closing = False
 
         self._state_change: str | None = None
         self._state_change_start: float | None = None
@@ -156,6 +161,7 @@ class ViewSonicProjector(MediaPlayerEntity):
 
     async def async_will_remove_from_hass(self) -> None:
         """Close the persistent connection when removing the entity."""
+        self._closing = True
         self._disconnect()
 
     async def async_turn_on(self) -> None:
@@ -198,6 +204,8 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._polling = True
         try:
             await self.async_update()
+            if self._closing:
+                return
             self.async_write_ha_state()
             for update_callback in list(self._update_listeners):
                 update_callback()
@@ -273,6 +281,8 @@ class ViewSonicProjector(MediaPlayerEntity):
 
     async def async_update_power(self) -> None:
         pwr_status = await self._send_command(CMD_LIST['pwr?'])
+        # The power query runs on every poll, so it decides availability
+        self._set_available(pwr_status is not None)
         if not pwr_status:
             return
         power_status = self._process_response(pwr_status)
@@ -291,6 +301,16 @@ class ViewSonicProjector(MediaPlayerEntity):
                     self._state_change = None
                     self._state_change_start = None
 
+    def _set_available(self, available: bool) -> None:
+        """Update availability, logging only when it changes."""
+        if available == self._attr_available:
+            return
+        if available:
+            _LOGGER.info('Projector at %s is available again', self._host)
+        else:
+            _LOGGER.warning('Projector at %s is unavailable', self._host)
+        self._attr_available = available
+
     def _in_grace_period(self, pending: str) -> bool:
         """True if we recently requested `pending` and should ignore a contradicting report."""
         return (
@@ -301,7 +321,7 @@ class ViewSonicProjector(MediaPlayerEntity):
 
     async def _connect(self) -> None:
         """Ensure a persistent connection to the projector."""
-        if self._sock is not None:
+        if self._sock is not None or self._closing:
             return
         try:
             self._sock = await self.hass.async_add_executor_job(
@@ -313,12 +333,17 @@ class ViewSonicProjector(MediaPlayerEntity):
             )
             self._connection_est = time.time()
         except OSError as e:
-            _LOGGER.error('Failed to connect to projector: %s', e)
+            _LOGGER.debug('Failed to connect to projector: %s', e)
             self._sock = None
             self._connection_est = None
 
     def _disconnect(self) -> None:
         if self._sock is not None:
+            try:
+                # shutdown() wakes a recv() blocked in the executor; close() alone may not
+                self._sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
             try:
                 self._sock.close()
             except OSError:
@@ -327,10 +352,26 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._connection_est = None
 
     @staticmethod
-    def _send_recv(sock: socket.socket, command: bytes) -> bytes:
-        """Blocking send/receive; run in the executor."""
+    def _recv_exact(sock: socket.socket, size: int) -> bytes:
+        """Blocking read of exactly `size` bytes; run in the executor."""
+        data = b''
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                raise ConnectionError('Connection closed by projector')
+            data += chunk
+        return data
+
+    @classmethod
+    def _send_recv(cls, sock: socket.socket, command: bytes) -> bytes:
+        """Blocking send, then read one complete response packet; run in the executor."""
         sock.sendall(command)
-        return sock.recv(1024)
+        header = cls._recv_exact(sock, PACKET_HEADER_LEN)
+        payload_len = int.from_bytes(header[3:5], 'little')
+        if header[1] != PACKET_MARKER or payload_len > MAX_PAYLOAD_LEN:
+            # Not the start of a packet; the stream is out of sync
+            raise ConnectionError(f'Malformed response header: {cls._bytes_to_readable_string(header)}')
+        return header + cls._recv_exact(sock, payload_len + 1)  # payload + checksum
 
     async def _send_command(self, command: bytes) -> bytes | None:
         """Send a command using the persistent connection."""
@@ -342,18 +383,16 @@ class ViewSonicProjector(MediaPlayerEntity):
             try:
                 response = await self.hass.async_add_executor_job(self._send_recv, self._sock, command)
             except TimeoutError:
-                _LOGGER.warning('Command (%s) timed out', self._bytes_to_readable_string(command))
-                self._timeouts += 1
-                if self._timeouts > self._max_timeouts:
-                    _LOGGER.error('Maximum timeouts encountered. Reestablishing connection.')
-                    self._disconnect()
+                # Reconnect so a late reply to this command can't be read as the reply to the next one
+                _LOGGER.warning('Command (%s) timed out; reconnecting', self._bytes_to_readable_string(command))
+                self._disconnect()
                 return None
             except OSError as e:
-                _LOGGER.error('Socket error on command (%s): %s', self._bytes_to_readable_string(command), e)
+                if not self._closing:
+                    _LOGGER.error('Socket error on command (%s): %s', self._bytes_to_readable_string(command), e)
                 self._disconnect()
                 return None
 
-            self._timeouts = 0
             return response
 
     def _process_response(self, response: bytes) -> str | bool:
