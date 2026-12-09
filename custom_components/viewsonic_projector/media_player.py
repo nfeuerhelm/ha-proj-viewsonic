@@ -51,6 +51,9 @@ async def async_setup_entry(
 class ViewSonicProjector(MediaPlayerEntity):
     """Representation of a ViewSonic projector controlled over LAN."""
 
+    # Entity takes the device's name (e.g. "ViewSonic Projector")
+    _attr_has_entity_name = True
+    _attr_name = None
     # Polling is driven by our own interval timer (see async_added_to_hass)
     _attr_should_poll = False
     _attr_supported_features = (
@@ -68,7 +71,6 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._model: str = config_entry.data.get("model", "unknown")
         self._reduce_traffic: bool = config_entry.data.get("reduce traffic", False)
 
-        self._attr_name = config_entry.data.get(CONF_NAME, "ViewSonic Projector")
         self._attr_unique_id = f"viewsonic_{self._host.replace('.', '_')}"
         self._attr_state = None  # unknown until the first poll
         self._attr_volume_level = None
@@ -77,7 +79,7 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._attr_source_list = PROJECTOR_MODELS[self._model]
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._attr_unique_id)},
-            name=self._attr_name,
+            name=config_entry.data.get(CONF_NAME, "ViewSonic Projector"),
             manufacturer="ViewSonic",
             model=self._model,
         )
