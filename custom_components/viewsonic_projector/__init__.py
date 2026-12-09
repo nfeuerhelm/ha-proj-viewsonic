@@ -1,34 +1,30 @@
 """ViewSonic Projector Integration."""
-import logging
-from homeassistant.config_entries import ConfigEntry # type: ignore
-from homeassistant.core import HomeAssistant # type: ignore
+from __future__ import annotations
 
-from .const import DOMAIN
+import logging
+
+from homeassistant.const import Platform  # type: ignore
+from homeassistant.core import HomeAssistant  # type: ignore
+
+from .media_player import ViewSonicProjector
+from .models import ViewSonicConfigEntry, ViewSonicData
 
 _LOGGER = logging.getLogger(__name__)
 
-async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER, Platform.BINARY_SENSOR]
+
+
+async def async_setup_entry(hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> bool:
     """Set up ViewSonic Projector from a config entry."""
-    
-    def_data_dict = {
-        "projector": None,
-        "connection": None
-    }
-    _LOGGER.debug(f'Entry ID: {config_entry.entry_id}')
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN].setdefault(config_entry.entry_id, def_data_dict)
+    _LOGGER.debug('Entry ID: %s', config_entry.entry_id)
+    # Create the projector before forwarding platforms so every platform can rely on it
+    # regardless of the order the platforms are set up in.
+    config_entry.runtime_data = ViewSonicData(projector=ViewSonicProjector(hass, config_entry))
 
-    # Ensure async_forward_entry_setup is awaited
-    await hass.config_entries.async_forward_entry_setups(config_entry, ["media_player", "binary_sensor"])
-
+    await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
     return True
 
-async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    
-    unload_ok = await hass.config_entries.async_unload_platforms(config_entry, ["media_player", "binary_sensor"])
-    
-    if unload_ok:
-        hass.data[DOMAIN].pop(config_entry.entry_id, None)
 
-    return unload_ok
+async def async_unload_entry(hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> bool:
+    """Unload a config entry."""
+    return await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS)

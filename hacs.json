@@ -1,3 +1,4 @@
 {
-    "name": "ViewSonic Projector LAN Control"
+    "name": "ViewSonic Projector LAN Control",
+    "homeassistant": "2024.6.0"
 }

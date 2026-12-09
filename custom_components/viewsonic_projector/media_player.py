@@ -13,7 +13,6 @@ from homeassistant.components.media_player import (  # type: ignore
     MediaPlayerEntityFeature,
     MediaPlayerState,
 )
-from homeassistant.config_entries import ConfigEntry  # type: ignore
 from homeassistant.core import HomeAssistant  # type: ignore
 from homeassistant.helpers.device_registry import DeviceInfo  # type: ignore
 from homeassistant.helpers.entity_platform import AddEntitiesCallback  # type: ignore
@@ -30,6 +29,7 @@ from .const import (
     SOURCE_STATES,
     STATUS_LIST,
 )
+from .models import ViewSonicConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,13 +39,11 @@ STATE_CHANGE_GRACE = 60.0
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: ViewSonicConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the ViewSonic projector media player."""
-    projector = ViewSonicProjector(hass, config_entry)
-    hass.data[DOMAIN][config_entry.entry_id]["projector"] = projector
-    async_add_entities([projector], True)
+    async_add_entities([config_entry.runtime_data.projector], True)
 
 
 class ViewSonicProjector(MediaPlayerEntity):
@@ -64,9 +62,9 @@ class ViewSonicProjector(MediaPlayerEntity):
         | MediaPlayerEntityFeature.SELECT_SOURCE
     )
 
-    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> None:
         self.hass = hass
-        self._entry_id = config_entry.entry_id
+        self._config_entry = config_entry
         self._host: str = config_entry.data[CONF_HOST]
         self._model: str = config_entry.data.get("model", "unknown")
         self._reduce_traffic: bool = config_entry.data.get("reduce traffic", False)
@@ -204,7 +202,7 @@ class ViewSonicProjector(MediaPlayerEntity):
                 await self.async_update_source()
 
         # Update connection binary sensor
-        connection = self.hass.data.get(DOMAIN, {}).get(self._entry_id, {}).get("connection")
+        connection = self._config_entry.runtime_data.connection
         if connection is not None:
             await connection.async_update()
 

@@ -5,24 +5,24 @@ from homeassistant.components.binary_sensor import (  # type: ignore
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.config_entries import ConfigEntry  # type: ignore
 from homeassistant.const import EntityCategory  # type: ignore
 from homeassistant.core import HomeAssistant  # type: ignore
 from homeassistant.helpers.device_registry import DeviceInfo  # type: ignore
 from homeassistant.helpers.entity_platform import AddEntitiesCallback  # type: ignore
 
 from .const import DOMAIN
+from .models import ViewSonicConfigEntry
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: ViewSonicConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the projector connection binary sensor."""
-    projector = hass.data[DOMAIN][config_entry.entry_id]["projector"]
-    connection = ProjectorConnectionSensor(projector)
-    hass.data[DOMAIN][config_entry.entry_id]["connection"] = connection
+    data = config_entry.runtime_data
+    connection = ProjectorConnectionSensor(data.projector)
+    data.connection = connection
     async_add_entities([connection], True)
 
 
