@@ -22,7 +22,15 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ViewSonicConfigEn
     config_entry.runtime_data = ViewSonicData(projector=ViewSonicProjector(hass, config_entry))
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
+
+    # Reload when options change so the new host/model/polling settings take effect
+    config_entry.async_on_unload(config_entry.add_update_listener(_async_update_listener))
     return True
+
+
+async def _async_update_listener(hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> None:
+    """Reload the entry after its options are updated."""
+    await hass.config_entries.async_reload(config_entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> bool:

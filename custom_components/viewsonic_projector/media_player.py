@@ -66,11 +66,16 @@ class ViewSonicProjector(MediaPlayerEntity):
     def __init__(self, hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> None:
         self.hass = hass
         self._config_entry = config_entry
-        self._host: str = config_entry.data[CONF_HOST]
-        self._model: str = config_entry.data.get("model", "unknown")
-        self._reduce_traffic: bool = config_entry.data.get("reduce traffic", False)
+        # Options (set via "Configure") override the values from initial setup
+        settings = {**config_entry.data, **config_entry.options}
+        self._host: str = settings[CONF_HOST]
+        self._model: str = settings.get("model", "unknown")
+        self._reduce_traffic: bool = settings.get("reduce traffic", False)
 
-        self._attr_unique_id = f"viewsonic_{self._host.replace('.', '_')}"
+        # Keep the unique ID tied to the host from initial setup so that changing the
+        # host in options doesn't orphan the existing entities and device.
+        original_host: str = config_entry.data[CONF_HOST]
+        self._attr_unique_id = f"viewsonic_{original_host.replace('.', '_')}"
         self._attr_state = None  # unknown until the first poll
         self._attr_volume_level = None
         self._attr_is_volume_muted = None

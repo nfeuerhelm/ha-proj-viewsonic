@@ -60,7 +60,7 @@ class ViewSonicProjectorOptionsFlow(config_entries.OptionsFlow):
                 ): selector({"select": {"options": PROJECTOR_MODELS_LIST, "mode": "dropdown"}}),
                 vol.Optional(
                     "reduce traffic",
-                    default=self.entry.options.get("reduce traffic", False)
+                    default=self.entry.options.get("reduce traffic", self.entry.data.get("reduce traffic", False)),
                 ): bool,
             }
         )
