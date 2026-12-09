@@ -1,10 +1,13 @@
 import logging
+import socket
+from functools import partial
+
 import voluptuous as vol # type: ignore
 from homeassistant import config_entries # type: ignore
 from homeassistant.core import callback # type: ignore
 from homeassistant.helpers.selector import selector, TextSelector, TextSelectorConfig, TextSelectorType # type: ignore
 
-from .const import DOMAIN, CONF_HOST, CONF_NAME, PROJECTOR_MODELS_LIST
+from .const import DOMAIN, CONF_HOST, CONF_NAME, DEFAULT_PORT, INTERVALS, PROJECTOR_MODELS_LIST
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,9 +28,30 @@ class ViewSonicProjectorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
+            host = user_input[CONF_HOST].strip()
+            user_input[CONF_HOST] = host
 
-        return self.async_show_form(step_id="user", data_schema=DATA_SCHEMA, errors=errors)
+            await self.async_set_unique_id(host)
+            self._abort_if_unique_id_configured()
+            # Entries created before unique IDs were set have none, so also match on host
+            self._async_abort_entries_match({CONF_HOST: host})
+
+            try:
+                sock = await self.hass.async_add_executor_job(
+                    partial(socket.create_connection, (host, DEFAULT_PORT), timeout=INTERVALS["timeout"])
+                )
+            except OSError as err:
+                _LOGGER.debug("Cannot connect to projector at %s: %s", host, err)
+                errors["base"] = "cannot_connect"
+            else:
+                sock.close()
+                return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(DATA_SCHEMA, user_input or {}),
+            errors=errors,
+        )
 
     @staticmethod
     @callback

@@ -1,4 +1,12 @@
 {
+  "config": {
+    "error": {
+      "cannot_connect": "Failed to connect to the projector. Check the host and that LAN control is enabled."
+    },
+    "abort": {
+      "already_configured": "This projector is already configured."
+    }
+  },
   "entity": {
     "sensor": {
       "power_status": {
