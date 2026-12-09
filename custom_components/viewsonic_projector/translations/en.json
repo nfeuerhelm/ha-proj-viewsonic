@@ -1,0 +1,15 @@
+{
+  "entity": {
+    "sensor": {
+      "power_status": {
+        "name": "Power status",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "warming": "Warming up",
+          "cooling": "Cooling down"
+        }
+      }
+    }
+  }
+}

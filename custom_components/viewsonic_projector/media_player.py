@@ -5,6 +5,7 @@ import asyncio
 import logging
 import socket
 import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
 
@@ -13,7 +14,7 @@ from homeassistant.components.media_player import (  # type: ignore
     MediaPlayerEntityFeature,
     MediaPlayerState,
 )
-from homeassistant.core import HomeAssistant  # type: ignore
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback  # type: ignore
 from homeassistant.helpers.device_registry import DeviceInfo  # type: ignore
 from homeassistant.helpers.entity_platform import AddEntitiesCallback  # type: ignore
 from homeassistant.helpers.event import async_track_time_interval  # type: ignore
@@ -94,6 +95,10 @@ class ViewSonicProjector(MediaPlayerEntity):
 
         self._state_change: str | None = None
         self._state_change_start: float | None = None
+        # Last power status reported by the projector (off/on/pwr_warming/pwr_cooling)
+        self._power_status: str | None = None
+        # Callbacks run after each poll (used by entities that mirror projector data)
+        self._update_listeners: list[Callable[[], None]] = []
 
         self._round_robin = 0
 
@@ -103,6 +108,22 @@ class ViewSonicProjector(MediaPlayerEntity):
         if self._attr_state == MediaPlayerState.ON:
             return "mdi:projector"
         return "mdi:projector-off"
+
+    @property
+    def power_status(self) -> str | None:
+        """Last raw power status reported by the projector."""
+        return self._power_status
+
+    @callback
+    def async_add_update_listener(self, update_callback: Callable[[], None]) -> CALLBACK_TYPE:
+        """Register a callback to run after each poll. Returns an unsubscribe function."""
+        self._update_listeners.append(update_callback)
+
+        @callback
+        def remove() -> None:
+            self._update_listeners.remove(update_callback)
+
+        return remove
 
     @property
     def is_connected(self) -> bool:
@@ -173,6 +194,8 @@ class ViewSonicProjector(MediaPlayerEntity):
         try:
             await self.async_update()
             self.async_write_ha_state()
+            for update_callback in list(self._update_listeners):
+                update_callback()
         finally:
             self._polling = False
 
@@ -181,8 +204,8 @@ class ViewSonicProjector(MediaPlayerEntity):
         _LOGGER.debug("Running Async Update...")
         await self.async_update_power()
 
-        # If the projector is on, do the remaining state checks
-        if self._attr_state == MediaPlayerState.ON:
+        # Only query volume/mute/source once the projector reports fully on.
+        if self._power_status == 'on':
             _LOGGER.debug("Media Player On")
             if self._reduce_traffic:
                 await asyncio.sleep(INTERVALS['slow_command'])
@@ -247,13 +270,17 @@ class ViewSonicProjector(MediaPlayerEntity):
         pwr_status = await self._send_command(CMD_LIST['pwr?'])
         if not pwr_status:
             return
-        match self._process_response(pwr_status):
-            case 'off':
+        power_status = self._process_response(pwr_status)
+        if power_status in ('off', 'on', 'pwr_warming', 'pwr_cooling'):
+            self._power_status = power_status
+        match power_status:
+            # Cooling down is on its way off; warming up is on its way on
+            case 'off' | 'pwr_cooling':
                 if not self._in_grace_period('on'):
                     self._attr_state = MediaPlayerState.OFF
                     self._state_change = None
                     self._state_change_start = None
-            case 'on':
+            case 'on' | 'pwr_warming':
                 if not self._in_grace_period('off'):
                     self._attr_state = MediaPlayerState.ON
                     self._state_change = None

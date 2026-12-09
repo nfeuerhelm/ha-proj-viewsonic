@@ -37,8 +37,10 @@ _Note: For full functionality, make sure to enable `Standby LAN Control` found i
     - mute state (`is_volume_muted`)
     - source selection (`source`)
     - source list (`source_list`)
-- `binary_sensor` entity
+- `binary_sensor` entity (diagnostic)
   - State: connection status
+- `sensor` entity (diagnostic, disabled by default)
+  - State: raw projector power status (`off`, `on`, `warming`, `cooling`)
 
 ## Installation
 ### Manual Installation
