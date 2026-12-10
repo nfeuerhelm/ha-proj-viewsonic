@@ -70,7 +70,6 @@ class ViewSonicProjector(MediaPlayerEntity):
 
     def __init__(self, hass: HomeAssistant, config_entry: ViewSonicConfigEntry) -> None:
         self.hass = hass
-        self._config_entry = config_entry
         # Options (set via "Configure") override the values from initial setup
         settings = {**config_entry.data, **config_entry.options}
         self._host: str = settings[CONF_HOST]
@@ -236,11 +235,6 @@ class ViewSonicProjector(MediaPlayerEntity):
                 await self.async_update_mute()
                 await asyncio.sleep(INTERVALS['command'])
                 await self.async_update_source()
-
-        # Update connection binary sensor
-        connection = self._config_entry.runtime_data.connection
-        if connection is not None:
-            await connection.async_update()
 
     async def async_update_source(self) -> None:
         source_status = await self._send_command(CMD_LIST['src?'])
