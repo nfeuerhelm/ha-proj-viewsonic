@@ -132,6 +132,20 @@ def test_short_glitch_keeps_entity_available(
     wait_state(ha, "on", CONNECTION_SENSOR)
 
 
+def test_dropped_connection_is_retried(
+    ha: HomeAssistantClient, mock: MockProjectorClient, entry: dict[str, Any], projector_on: None
+) -> None:
+    """A command on a connection the projector dropped while idle reconnects and succeeds."""
+    wait_state(ha, "on", CONNECTION_SENSOR)
+    connections = mock.state()["connections"]
+    mock.drop()
+    response = ha.call_service("media_player", "volume_set", entity_id=MEDIA_PLAYER, volume_level=0.75)
+    assert response.ok, response.text
+    assert mock.state()["volume"] == 15
+    assert mock.state()["connections"] > connections
+    assert state_of(ha) == "on"
+
+
 # ----- options -----
 
 

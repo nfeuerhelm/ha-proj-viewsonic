@@ -159,6 +159,15 @@ class MockProjector:
                 await writer.wait_closed()
         self._writers.clear()
 
+    async def drop_connections(self) -> None:
+        """Close every open connection but keep listening (like a projector dropping idle clients)."""
+        writers = list(self._writers)
+        for writer in writers:
+            writer.close()
+        for writer in writers:
+            with contextlib.suppress(ConnectionError):
+                await writer.wait_closed()
+
     async def start_control_api(self, host: str = "127.0.0.1", port: int = 0) -> int:
         """Start the HTTP control API; returns its port."""
         self._control_server = await asyncio.start_server(self._handle_http, host, port)
@@ -346,6 +355,9 @@ class MockProjector:
             return 200, self.snapshot()
         if path == "/offline" and method == "POST":
             await self.stop()
+            return 200, self.snapshot()
+        if path == "/drop" and method == "POST":
+            await self.drop_connections()
             return 200, self.snapshot()
         if path == "/online" and method == "POST":
             await self.start()

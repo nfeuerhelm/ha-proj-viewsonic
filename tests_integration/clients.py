@@ -162,6 +162,10 @@ class MockProjectorClient:
     def online(self) -> None:
         requests.post(f"{self.base_url}/online", timeout=5).raise_for_status()
 
+    def drop(self) -> None:
+        """Close open connections, as if the projector dropped an idle one."""
+        requests.post(f"{self.base_url}/drop", timeout=5).raise_for_status()
+
 
 def wait_for[T](check: Callable[[], T], timeout: float, what: str, interval: float = 0.5) -> T:
     """Call check() until it returns something truthy; return that value."""

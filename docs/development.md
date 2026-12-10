@@ -112,6 +112,7 @@ the compose files expose it on 18080):
 | `POST /state` with JSON | Change any of `power` (`off`/`on`/`warming`/`cooling`), `volume` (0–20), `mute`, `source` (e.g. `"HDMI2"`), `fault`, `warmup`, `cooldown`; `"commands": []` clears the log |
 | `POST /reset` | Back to defaults: off, no fault, empty log |
 | `POST /offline`, `POST /online` | Stop or start accepting connections, as if unplugged |
+| `POST /drop` | Close open connections but keep listening, as if the projector dropped an idle connection |
 
 ```sh
 curl localhost:18080/state

@@ -17,6 +17,10 @@ PACKET_MARKER = 0x14
 MAX_PAYLOAD_LEN = 64
 
 
+class ProtocolError(ConnectionError):
+    """The projector replied, but the reply was unusable (the command may have run)."""
+
+
 def bytes_to_readable_string(data: bytes | None) -> str:
     """Format bytes as space-separated hex for logging."""
     if data is None:
@@ -30,6 +34,9 @@ def _recv_exact(sock: socket.socket, size: int) -> bytes:
     while len(data) < size:
         chunk = sock.recv(size - len(data))
         if not chunk:
+            if data:
+                # Part of a reply arrived, so the projector saw the command
+                raise ProtocolError('Connection closed by projector mid-reply')
             raise ConnectionError('Connection closed by projector')
         data += chunk
     return data
@@ -42,11 +49,14 @@ def send_recv(sock: socket.socket, command: bytes) -> bytes:
     payload_len = int.from_bytes(header[3:5], 'little')
     if header[1] != PACKET_MARKER or payload_len > MAX_PAYLOAD_LEN:
         # Not the start of a packet; the stream is out of sync
-        raise ConnectionError(f'Malformed response header: {bytes_to_readable_string(header)}')
-    packet = header + _recv_exact(sock, payload_len + 1)  # payload + checksum
+        raise ProtocolError(f'Malformed response header: {bytes_to_readable_string(header)}')
+    try:
+        packet = header + _recv_exact(sock, payload_len + 1)  # payload + checksum
+    except ConnectionError as err:
+        raise ProtocolError(f'Connection closed mid-reply: {err}') from err
     # Checksum is the low byte of the sum of every byte except the first and the checksum itself
     if sum(packet[1:-1]) & 0xFF != packet[-1]:
-        raise ConnectionError(f'Bad checksum in response: {bytes_to_readable_string(packet)}')
+        raise ProtocolError(f'Bad checksum in response: {bytes_to_readable_string(packet)}')
     return packet
 
 
@@ -93,23 +103,45 @@ class ViewSonicClient:
     async def async_send(self, command: bytes) -> bytes | None:
         """Send a command and return the projector's reply, or None on failure."""
         async with self._lock:
-            await self._async_connect()
-            if self._sock is None:
-                return None
+            # A reused connection may have been dropped by the projector since the last command
+            # (some close idle connections, or reset them in standby). Retry once on a fresh one.
+            for attempt in range(2):
+                reused = self._sock is not None
+                await self._async_connect()
+                if self._sock is None:
+                    return None
 
-            loop = asyncio.get_running_loop()
-            try:
-                return await loop.run_in_executor(None, send_recv, self._sock, command)
-            except TimeoutError:
-                # Reconnect so a late reply to this command can't be read as the reply to the next one
-                # Debug only: a projector that stops answering would log this on every poll, and the
-                # media player already logs once when it becomes unavailable
-                _LOGGER.debug('Command (%s) timed out; reconnecting', bytes_to_readable_string(command))
-                self._disconnect()
-            except OSError as err:
-                if not self._closed:
-                    _LOGGER.error('Socket error on command (%s): %s', bytes_to_readable_string(command), err)
-                self._disconnect()
+                loop = asyncio.get_running_loop()
+                try:
+                    return await loop.run_in_executor(None, send_recv, self._sock, command)
+                except TimeoutError:
+                    # Reconnect so a late reply to this command can't be read as the reply to the next one
+                    # Debug only: a projector that stops answering would log this on every poll, and the
+                    # media player already logs once when it becomes unavailable
+                    _LOGGER.debug('Command (%s) timed out; reconnecting', bytes_to_readable_string(command))
+                    self._disconnect()
+                    return None
+                except ProtocolError as err:
+                    # The projector answered, so it may have run the command; don't send it again
+                    _LOGGER.debug('Bad reply to command (%s): %s', bytes_to_readable_string(command), err)
+                    self._disconnect()
+                    return None
+                except OSError as err:
+                    self._disconnect()
+                    if self._closed:
+                        return None
+                    if reused and attempt == 0:
+                        # No reply at all, e.g. connection reset or broken pipe: the projector most likely
+                        # dropped the idle connection before this command arrived, so it didn't run
+                        _LOGGER.debug(
+                            'Connection lost on command (%s): %s; reconnecting and retrying',
+                            bytes_to_readable_string(command),
+                            err,
+                        )
+                        continue
+                    # Debug only, like timeouts: the media player logs outages once
+                    _LOGGER.debug('Socket error on command (%s): %s', bytes_to_readable_string(command), err)
+                    return None
             return None
 
     def close(self) -> None:
