@@ -2,13 +2,11 @@
 from __future__ import annotations
 
 import logging
-import socket
-from functools import partial
 from typing import Any
 
 import voluptuous as vol  # type: ignore
 from homeassistant import config_entries  # type: ignore
-from homeassistant.core import HomeAssistant, callback  # type: ignore
+from homeassistant.core import callback  # type: ignore
 from homeassistant.helpers.selector import (  # type: ignore
     BooleanSelector,
     SelectSelector,
@@ -17,6 +15,7 @@ from homeassistant.helpers.selector import (  # type: ignore
     TextSelector,
 )
 
+from .api import async_can_connect
 from .const import (
     CONF_HOST,
     CONF_MODEL,
@@ -43,19 +42,6 @@ DATA_SCHEMA = vol.Schema(
         vol.Required(CONF_REDUCE_TRAFFIC, default=False): BooleanSelector(),
     }
 )
-
-
-async def _async_can_connect(hass: HomeAssistant, host: str) -> bool:
-    """Return True if the projector's control port accepts a connection."""
-    try:
-        sock = await hass.async_add_executor_job(
-            partial(socket.create_connection, (host, DEFAULT_PORT), timeout=INTERVALS["timeout"])
-        )
-    except OSError as err:
-        _LOGGER.debug("Cannot connect to projector at %s: %s", host, err)
-        return False
-    sock.close()
-    return True
 
 
 def _host_in_use(flow: config_entries.ConfigFlow | config_entries.OptionsFlow,
@@ -90,7 +76,7 @@ class ViewSonicProjectorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if _host_in_use(self, host):
                 return self.async_abort(reason="already_configured")
 
-            if await _async_can_connect(self.hass, host):
+            if await async_can_connect(host, DEFAULT_PORT, INTERVALS["timeout"]):
                 return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
             errors["base"] = "cannot_connect"
 
@@ -125,7 +111,7 @@ class ViewSonicProjectorOptionsFlow(config_entries.OptionsFlow):
             if host != current[CONF_HOST]:
                 if _host_in_use(self, host, exclude_entry_id=self.entry.entry_id):
                     errors[CONF_HOST] = "already_configured"
-                elif not await _async_can_connect(self.hass, host):
+                elif not await async_can_connect(host, DEFAULT_PORT, INTERVALS["timeout"]):
                     errors[CONF_HOST] = "cannot_connect"
 
             if not errors:

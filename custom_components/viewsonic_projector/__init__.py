@@ -21,7 +21,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ViewSonicConfigEn
     _async_sync_unique_id(hass, config_entry)
     # Create the projector before forwarding platforms so every platform can rely on it
     # regardless of the order the platforms are set up in.
-    config_entry.runtime_data = ViewSonicData(projector=ViewSonicProjector(hass, config_entry))
+    config_entry.runtime_data = ViewSonicData(projector=ViewSonicProjector(config_entry))
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
