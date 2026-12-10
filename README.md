@@ -60,16 +60,7 @@ _Note: For full functionality, make sure to enable `Standby LAN Control` found i
 2. Search for "ViewSonic Projector" and select it. 
 3. Follow the on-screen instructions to set up the integration.
 
-Alternatively, you can configure it manually in `configuration.yaml`:
-```yaml
-viewsonic_projector:
-  - host: "192.168.x.x"
-    name: "My Projector" # Optional; default: "Viewsonic Projector"
-    model: "px749-4k" # Optional; default: "Unknown"
-    reduce_traffic: False # Optional; default: False
-```
-
-_Note: You need to restart Home Assistant Core after changing the reduce traffice setting for it to take effect._
+To change the host, model or reduce traffic setting later, open the integration and choose `Configure`. Changes take effect immediately; no restart is needed.
 
 ## Contributing
 Contributions are welcome! Please submit issues and pull requests via [GitHub](https://github.com/nfeuerhelm/ha-proj-viewsonic).

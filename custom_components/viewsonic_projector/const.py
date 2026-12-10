@@ -110,13 +110,14 @@ PROJECTOR_MODELS = {
     ],
 }
 
-PROJECTOR_MODELS_LIST = [ key for key in PROJECTOR_MODELS.keys() ]
+PROJECTOR_MODELS_LIST = list(PROJECTOR_MODELS)
+DEFAULT_MODEL = "unknown"
 
 DEFAULT_HOST = ""
 DEFAULT_PORT = 4661
 
-CONF_HOST = "host"
-CONF_NAME = "name"
+CONF_MODEL = "model"
+CONF_REDUCE_TRAFFIC = "reduce_traffic"
 
 CMD_LIST = {
     "pwr_on":          b'\x06\x14\x00\x04\x00\x34\x11\x00\x00\x5D',

@@ -23,7 +23,10 @@ from homeassistant.helpers.event import async_track_time_interval  # type: ignor
 from .const import (
     CMD_LIST,
     CONF_HOST,
+    CONF_MODEL,
     CONF_NAME,
+    CONF_REDUCE_TRAFFIC,
+    DEFAULT_MODEL,
     DEFAULT_PORT,
     DOMAIN,
     INTERVALS,
@@ -77,8 +80,8 @@ class ViewSonicProjector(MediaPlayerEntity):
         # Options (set via "Configure") override the values from initial setup
         settings = {**config_entry.data, **config_entry.options}
         self._host: str = settings[CONF_HOST]
-        self._model: str = settings.get("model", "unknown")
-        self._reduce_traffic: bool = settings.get("reduce traffic", False)
+        self._model: str = settings.get(CONF_MODEL, DEFAULT_MODEL)
+        self._reduce_traffic: bool = settings.get(CONF_REDUCE_TRAFFIC, False)
 
         # Keep the unique ID tied to the host from initial setup so that changing the
         # host in options doesn't orphan the existing entities and device.
@@ -88,7 +91,9 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._attr_volume_level = None
         self._attr_is_volume_muted = None
         self._attr_source = None
-        self._attr_source_list = PROJECTOR_MODELS[self._model]
+        if self._model not in PROJECTOR_MODELS:
+            _LOGGER.warning("Unknown projector model '%s'; showing all sources", self._model)
+        self._attr_source_list = PROJECTOR_MODELS.get(self._model, PROJECTOR_MODELS[DEFAULT_MODEL])
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._attr_unique_id)},
             name=config_entry.data.get(CONF_NAME, "ViewSonic Projector"),

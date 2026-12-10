@@ -1,10 +1,48 @@
 {
   "config": {
+    "step": {
+      "user": {
+        "title": "ViewSonic projector",
+        "description": "Connect to a ViewSonic projector over LAN control (port 4661).",
+        "data": {
+          "host": "Host",
+          "name": "Name",
+          "model": "Model",
+          "reduce_traffic": "Reduce network traffic"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the projector.",
+          "model": "Limits the source list to this model's inputs. Choose \"unknown\" to show every source.",
+          "reduce_traffic": "Poll every 30 seconds instead of every 5, and query volume, mute and source one per poll."
+        }
+      }
+    },
     "error": {
       "cannot_connect": "Failed to connect to the projector. Check the host and that LAN control is enabled."
     },
     "abort": {
       "already_configured": "This projector is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ViewSonic projector options",
+        "data": {
+          "host": "Host",
+          "model": "Model",
+          "reduce_traffic": "Reduce network traffic"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the projector.",
+          "model": "Limits the source list to this model's inputs. Choose \"unknown\" to show every source.",
+          "reduce_traffic": "Poll every 30 seconds instead of every 5, and query volume, mute and source one per poll."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the projector at that host. Check the address and that LAN control is enabled.",
+      "already_configured": "Another configured projector already uses this host."
     }
   },
   "entity": {
