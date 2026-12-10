@@ -1,0 +1,19 @@
+# Home Assistant config for local development, used by scripts/develop and dev/docker-compose.yml.
+# With scripts/develop, everything else in this folder (.storage, logs, the database) is created
+# by Home Assistant and ignored by git; delete it to start from a fresh instance.
+#
+# Only what's useful for working on this integration is loaded, rather than default_config,
+# which pulls in voice/media components whose dependencies don't build everywhere.
+homeassistant:
+  name: ViewSonic dev
+  time_zone: UTC
+
+frontend:
+history:
+logbook:
+media_player:
+
+logger:
+  default: info
+  logs:
+    custom_components.viewsonic_projector: debug

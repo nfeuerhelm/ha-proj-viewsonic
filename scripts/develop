@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Run Home Assistant from .venv with this integration loaded, plus a mock projector.
+#
+#   scripts/develop              HA on http://localhost:8123, mock projector on 127.0.0.1:4661
+#   scripts/develop --no-mock    HA only (use your real projector's address in the setup form)
+#
+# Config and state live in config/ (only config/configuration.yaml is tracked by git).
+# Code changes need a Home Assistant restart: Ctrl+C and run this again.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/bin:$PATH"
+
+MOCK=1
+for arg in "$@"; do
+    case "$arg" in
+        --no-mock) MOCK=0 ;;
+        *) echo "Unknown option: $arg" >&2; exit 2 ;;
+    esac
+done
+
+# Home Assistant loads custom integrations from <config>/custom_components
+if [ ! -e config/custom_components ]; then
+    ln -s ../custom_components config/custom_components
+fi
+
+if [ "$MOCK" = 1 ]; then
+    uv run python -m mock_projector --host 127.0.0.1 --port 4661 --control-port 18080 &
+    MOCK_PID=$!
+    trap 'kill $MOCK_PID 2>/dev/null || true' EXIT
+    cat <<EOF
+
+  Mock projector: add the integration with host 127.0.0.1
+  Control it:     curl localhost:18080/state
+                  curl -X POST localhost:18080/state -d '{"power": "on"}'
+                  curl -X POST localhost:18080/state -d '{"fault": "silent"}'   (see mock_projector/projector.py)
+
+EOF
+fi
+
+echo "  Home Assistant: http://localhost:8123"
+echo
+uv run hass --config config --debug

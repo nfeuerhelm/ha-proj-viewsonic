@@ -1,0 +1,33 @@
+# Development stack in Docker: Home Assistant (the official image, with ffmpeg and friends)
+# with this integration mounted, plus the mock projector.
+#
+#   docker compose -f dev/docker-compose.yml up -d     then open http://localhost:8123
+#   docker compose -f dev/docker-compose.yml restart homeassistant    after changing the code
+#   docker compose -f dev/docker-compose.yml down          (add -v to also wipe the instance)
+#
+# In the setup form, use host "mock-projector" for the mock, or your real projector's address.
+name: viewsonic-dev
+
+services:
+  mock-projector:
+    build:
+      context: ..
+      dockerfile: mock_projector/Dockerfile
+    ports:
+      - "18080:8080" # control API: curl localhost:18080/state
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:${HA_VERSION:-stable}
+    volumes:
+      # Instance state in a Docker volume (separate from scripts/develop's config/ folder, and
+      # not root-owned files in your checkout); the configuration file and the code are shared
+      - ha-config:/config
+      - ../config/configuration.yaml:/config/configuration.yaml:ro
+      - ../custom_components/viewsonic_projector:/config/custom_components/viewsonic_projector:ro
+    ports:
+      - "8123:8123"
+    depends_on:
+      - mock-projector
+
+volumes:
+  ha-config:

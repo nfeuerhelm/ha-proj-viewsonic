@@ -1,14 +1,14 @@
 """Sensor platform for ViewSonic projectors."""
 from __future__ import annotations
 
-from homeassistant.components.sensor import (  # type: ignore
+from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
 )
-from homeassistant.const import EntityCategory  # type: ignore
-from homeassistant.core import HomeAssistant  # type: ignore
-from homeassistant.helpers.device_registry import DeviceInfo  # type: ignore
-from homeassistant.helpers.entity_platform import AddEntitiesCallback  # type: ignore
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .media_player import ViewSonicProjector

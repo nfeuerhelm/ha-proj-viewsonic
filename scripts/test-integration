@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# End-to-end tests against a real Home Assistant and the mock projector.
+#
+#   scripts/test-integration            Docker: starts tests_integration/docker-compose.yml, removes it after
+#   scripts/test-integration --native   No Docker: runs Home Assistant from .venv on this machine instead
+#
+# Extra arguments go to pytest. See tests_integration/conftest.py for the environment variables.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/bin:$PATH"
+
+PYTEST=(uv run pytest tests_integration -p no:homeassistant)
+
+if [ "${1:-}" != "--native" ]; then
+    exec "${PYTEST[@]}" "$@"
+fi
+shift
+
+# Native: Home Assistant on :18123 and the mock projector on 127.0.0.1:4661 (control API :18080),
+# with a throwaway config so each run starts from a fresh instance.
+WORK="$(mktemp -d)"
+PIDS=()
+cleanup() {
+    for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
+    wait 2>/dev/null || true
+    mkdir -p tests_integration/logs
+    cp "$WORK"/*.log tests_integration/logs/ 2>/dev/null || true
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+mkdir -p "$WORK/config"
+sed 's/^http:$/http:\n  server_port: 18123/' tests_integration/ha_config/configuration.yaml > "$WORK/config/configuration.yaml"
+ln -s "$PWD/custom_components" "$WORK/config/custom_components"
+
+uv run python -m mock_projector --host 127.0.0.1 --port 4661 --control-port 18080 \
+    --warmup 2 --cooldown 2 > "$WORK/mock.log" 2>&1 &
+PIDS+=($!)
+uv run hass --config "$WORK/config" > "$WORK/hass.log" 2>&1 &
+PIDS+=($!)
+
+MANAGE_STACK=0 PROJECTOR_HOST=127.0.0.1 HA_URL=http://localhost:18123 MOCK_URL=http://localhost:18080 \
+    "${PYTEST[@]}" "$@"

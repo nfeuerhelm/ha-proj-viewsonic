@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Set up the development environment: Python, Home Assistant and the test/lint tools in .venv
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if ! command -v uv >/dev/null 2>&1; then
+    if [ -x "$HOME/.local/bin/uv" ]; then
+        export PATH="$HOME/.local/bin:$PATH"
+    else
+        echo "uv is not installed. Install it with:" >&2
+        echo "  wget -qO- https://astral.sh/uv/install.sh | sh   (or: curl -LsSf https://astral.sh/uv/install.sh | sh)" >&2
+        exit 1
+    fi
+fi
+
+uv sync
+echo
+echo "Ready. Next steps:"
+echo "  scripts/test               unit tests"
+echo "  scripts/develop            run Home Assistant locally with a mock projector"
+echo "  scripts/lint               lint"

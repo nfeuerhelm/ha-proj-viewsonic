@@ -1,0 +1,40 @@
+[project]
+# Development tooling only; the integration itself is not packaged.
+# The integration's version lives in custom_components/viewsonic_projector/manifest.json.
+name = "ha-proj-viewsonic"
+version = "0.0.0"
+requires-python = ">=3.14.2"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    # Pins the Home Assistant version the unit tests run against (0.13.375 -> HA 2026.10.4).
+    # Bump this to test against a newer HA.
+    "pytest-homeassistant-custom-component==0.13.375",
+    "pytest-cov",
+    "requests",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Fail a test that tries to reach anything but 127.0.0.1 (the test harness blocks it anyway,
+# but only with a warning, and the integration's error handling never sees it)
+filterwarnings = ["error:A test tried to use socket:UserWarning"]
+
+[tool.coverage.run]
+source = ["custom_components/viewsonic_projector"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+extend-exclude = ["proj_test.py"]  # ad-hoc hardware probe script
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]

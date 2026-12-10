@@ -8,16 +8,16 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from homeassistant.components.media_player import (  # type: ignore
+from homeassistant.components.media_player import (
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
     MediaPlayerState,
 )
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback  # type: ignore
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError  # type: ignore
-from homeassistant.helpers.device_registry import DeviceInfo  # type: ignore
-from homeassistant.helpers.entity_platform import AddEntitiesCallback  # type: ignore
-from homeassistant.helpers.event import async_track_time_interval  # type: ignore
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 
 from .api import ViewSonicClient, bytes_to_readable_string
 from .const import (
@@ -28,11 +28,11 @@ from .const import (
     CONF_REDUCE_TRAFFIC,
     DEFAULT_MODEL,
     DEFAULT_PORT,
+    DISABLED_REPLY,
     DOMAIN,
     INTERVALS,
-    PROJECTOR_MODELS,
-    DISABLED_REPLY,
     POWER_STATES,
+    PROJECTOR_MODELS,
     SOURCE_STATES,
 )
 from .models import ViewSonicConfigEntry
@@ -150,6 +150,15 @@ class ViewSonicProjector(MediaPlayerEntity):
         self.async_on_remove(
             async_track_time_interval(self.hass, self._async_poll, timedelta(seconds=interval))
         )
+        # The first update ran just before this; sensors added before it still show their
+        # pre-connection state, so refresh them now rather than at the first poll
+        self._async_notify_listeners()
+
+    @callback
+    def _async_notify_listeners(self) -> None:
+        """Let the sensors that mirror projector data write their state."""
+        for update_callback in list(self._update_listeners):
+            update_callback()
 
     async def async_will_remove_from_hass(self) -> None:
         """Close the persistent connection when removing the entity."""
@@ -214,8 +223,7 @@ class ViewSonicProjector(MediaPlayerEntity):
             if self._client.closed:
                 return
             self.async_write_ha_state()
-            for update_callback in list(self._update_listeners):
-                update_callback()
+            self._async_notify_listeners()
         finally:
             self._polling = False
 

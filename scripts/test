@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Unit tests. Extra arguments go to pytest, e.g.:
+#   scripts/test -k config_flow
+#   scripts/test --cov --cov-report=term-missing
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/bin:$PATH"
+
+exec uv run pytest "$@"  # no path: runs tests/ (testpaths in pyproject.toml)

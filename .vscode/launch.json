@@ -1,0 +1,36 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Home Assistant",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "homeassistant",
+            "args": ["--config", "${workspaceFolder}/config", "--debug"],
+            "justMyCode": false,
+            "preLaunchTask": "Link custom_components into config"
+        },
+        {
+            "name": "Mock projector",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "mock_projector",
+            "args": ["--host", "127.0.0.1", "--port", "4661", "--control-port", "18080", "-v"]
+        },
+        {
+            "name": "Unit tests (current file)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": ["${file}", "-x", "-q"],
+            "justMyCode": false
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Home Assistant + mock projector",
+            "configurations": ["Mock projector", "Home Assistant"],
+            "stopAll": true
+        }
+    ]
+}

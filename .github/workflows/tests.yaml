@@ -1,0 +1,49 @@
+name: Tests
+
+on:
+  # Pull requests are tested on their own; pushes only on main, so a branch with an open
+  # pull request isn't tested twice. "Run workflow" on the Actions tab tests any branch.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint
+        run: scripts/lint
+      - name: Unit tests
+        run: scripts/test --cov --cov-report=term-missing
+
+  integration:
+    name: Integration tests (Docker)
+    runs-on: ubuntu-latest
+    needs: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest version hacs.json allows would need its own test-client pins; stable and beta
+        # catch breakage from upcoming Home Assistant releases
+        ha_version: ["stable", "beta"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Integration tests
+        env:
+          HA_VERSION: ${{ matrix.ha_version }}
+        run: scripts/test-integration -v
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-logs-${{ matrix.ha_version }}
+          path: tests_integration/logs/

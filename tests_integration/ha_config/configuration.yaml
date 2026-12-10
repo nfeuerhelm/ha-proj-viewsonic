@@ -1,0 +1,15 @@
+# Minimal Home Assistant config for the integration tests: just the APIs the tests drive
+# (onboarding/auth, REST, config entries). Fast to start and nothing unrelated to go wrong.
+homeassistant:
+  name: Integration tests
+  time_zone: UTC
+
+http:
+api:
+config:
+onboarding:
+
+logger:
+  default: warning
+  logs:
+    custom_components.viewsonic_projector: debug

@@ -1,4 +1,8 @@
-from homeassistant.const import CONF_HOST, CONF_NAME # type: ignore
+"""Constants for the ViewSonic projector integration."""
+
+# Re-exported so the integration's modules can import every config key from one place
+from homeassistant.const import CONF_HOST as CONF_HOST
+from homeassistant.const import CONF_NAME as CONF_NAME
 
 DOMAIN = "viewsonic_projector"
 
@@ -94,18 +98,18 @@ PROJECTOR_MODELS = {
         "HDMI2"
     ],
     'px728-4k': [
-        'HDMI1', 
-        'HDMI2', 
+        'HDMI1',
+        'HDMI2',
         'USB-C',
     ],
     "px748-4k": [
-        'HDMI1', 
-        'HDMI2', 
+        'HDMI1',
+        'HDMI2',
         'USB-C',
     ],
     "px749-4k": [
-        'HDMI1', 
-        'HDMI2', 
+        'HDMI1',
+        'HDMI2',
         'USB-C',
     ],
 }
@@ -160,12 +164,12 @@ POWER_STATES = {
     3: 'pwr_cooling',
 }
 
-SOURCE_STATES = { 
+SOURCE_STATES = {
     0:  'VGA1',
-    3:  'HDMI1', 
+    3:  'HDMI1',
     5:  'Composite',
     6:  'S-Video',
-    7:  'HDMI2', 
+    7:  'HDMI2',
     8:  'VGA2',
     9:  'HDMI3',
     10: 'DVI',

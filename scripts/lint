@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Lint everything; pass --fix to apply safe fixes
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/bin:$PATH"
+
+uv run ruff check . "$@"
+# Formatting is enforced for the test and tooling code (the integration keeps its own style)
+if [ "${1:-}" = "--fix" ]; then
+    uv run ruff format tests tests_integration mock_projector
+else
+    uv run ruff format --check tests tests_integration mock_projector
+fi

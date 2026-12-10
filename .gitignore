@@ -169,3 +169,10 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# Development Home Assistant instance (scripts/develop, dev/docker-compose.yml): keep only the config
+config/*
+!config/configuration.yaml
+
+# Integration test logs
+tests_integration/logs/

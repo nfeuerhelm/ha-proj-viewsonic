@@ -94,9 +94,13 @@ def pwr_off(sock):
     send_message(sock, CMD_LIST['off'])
 
 if __name__ == "__main__":
-    HOST = "192.168.2.117"  # Change to target IP
-    PORT = 4661  # Change to target port
-    
+    import sys
+
+    if len(sys.argv) < 2:
+        sys.exit(f"Usage: {sys.argv[0]} <projector IP or hostname> [port]")
+    HOST = sys.argv[1]
+    PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 4661
+
     sock = connect(HOST, PORT, timeout=30)
 
     if sock:

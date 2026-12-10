@@ -1,0 +1,46 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Link custom_components into config",
+            "type": "shell",
+            "command": "test -e config/custom_components || ln -s ../custom_components config/custom_components",
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Home Assistant with mock projector",
+            "type": "shell",
+            "command": "scripts/develop",
+            "isBackground": true,
+            "problemMatcher": []
+        },
+        {
+            "label": "Unit tests",
+            "type": "shell",
+            "command": "scripts/test",
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Integration tests (Docker)",
+            "type": "shell",
+            "command": "scripts/test-integration",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Integration tests (native, no Docker)",
+            "type": "shell",
+            "command": "scripts/test-integration --native",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Lint",
+            "type": "shell",
+            "command": "scripts/lint",
+            "problemMatcher": []
+        }
+    ]
+}

@@ -1,0 +1,30 @@
+# Integration test stack: a real Home Assistant container with this integration mounted,
+# plus the mock projector. Started and stopped by tests_integration/conftest.py, or by hand:
+#   docker compose -f tests_integration/docker-compose.yml up -d --build --wait
+name: viewsonic-integration-tests
+
+services:
+  mock-projector:
+    build:
+      context: ..
+      dockerfile: mock_projector/Dockerfile
+    # Short warm-up/cool-down so tests see the transitional states without waiting long
+    command: ["--warmup", "2", "--cooldown", "2"]
+    ports:
+      - "${MOCK_CONTROL_PORT:-18080}:8080"
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:${HA_VERSION:-stable}
+    volumes:
+      - ./ha_config/configuration.yaml:/config/configuration.yaml:ro
+      - ../custom_components:/config/custom_components:ro
+    ports:
+      - "${HA_PORT:-18123}:8123"
+    depends_on:
+      mock-projector:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8123/api/onboarding"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

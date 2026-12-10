@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.const import Platform  # type: ignore
-from homeassistant.core import HomeAssistant  # type: ignore
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 
 from .const import CONF_HOST, CONF_REDUCE_TRAFFIC, DOMAIN
 from .media_player import ViewSonicProjector

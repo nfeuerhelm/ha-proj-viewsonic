@@ -50,11 +50,11 @@ def send_recv(sock: socket.socket, command: bytes) -> bytes:
     return packet
 
 
-async def async_can_connect(host: str, port: int, timeout: float) -> bool:
+async def async_can_connect(host: str, port: int, socket_timeout: float) -> bool:
     """Return True if the projector's control port accepts a connection."""
     try:
         sock = await asyncio.get_running_loop().run_in_executor(
-            None, partial(socket.create_connection, (host, port), timeout=timeout)
+            None, partial(socket.create_connection, (host, port), timeout=socket_timeout)
         )
     except OSError as err:
         _LOGGER.debug('Cannot connect to projector at %s: %s', host, err)
@@ -102,7 +102,9 @@ class ViewSonicClient:
                 return await loop.run_in_executor(None, send_recv, self._sock, command)
             except TimeoutError:
                 # Reconnect so a late reply to this command can't be read as the reply to the next one
-                _LOGGER.warning('Command (%s) timed out; reconnecting', bytes_to_readable_string(command))
+                # Debug only: a projector that stops answering would log this on every poll, and the
+                # media player already logs once when it becomes unavailable
+                _LOGGER.debug('Command (%s) timed out; reconnecting', bytes_to_readable_string(command))
                 self._disconnect()
             except OSError as err:
                 if not self._closed:
@@ -120,12 +122,18 @@ class ViewSonicClient:
         if self._sock is not None or self._closed:
             return
         try:
-            self._sock = await asyncio.get_running_loop().run_in_executor(
+            sock = await asyncio.get_running_loop().run_in_executor(
                 None, partial(socket.create_connection, (self._host, self._port), timeout=self._timeout)
             )
         except OSError as err:
             _LOGGER.debug('Failed to connect to projector at %s: %s', self._host, err)
-            self._sock = None
+            return
+        if self._closed:
+            # close() ran while connecting (e.g. the entry unloaded); don't keep the connection,
+            # since many projectors accept only one and the reloaded entry needs it
+            sock.close()
+            return
+        self._sock = sock
 
     def _disconnect(self) -> None:
         """Close the socket if it's open."""
