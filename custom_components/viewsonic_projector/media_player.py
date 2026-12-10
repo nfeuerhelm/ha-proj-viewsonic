@@ -15,6 +15,7 @@ from homeassistant.components.media_player import (  # type: ignore
     MediaPlayerState,
 )
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback  # type: ignore
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError  # type: ignore
 from homeassistant.helpers.device_registry import DeviceInfo  # type: ignore
 from homeassistant.helpers.entity_platform import AddEntitiesCallback  # type: ignore
 from homeassistant.helpers.event import async_track_time_interval  # type: ignore
@@ -41,6 +42,9 @@ STATE_CHANGE_GRACE = 60.0
 PACKET_HEADER_LEN = 5
 PACKET_MARKER = 0x14
 MAX_PAYLOAD_LEN = 64
+
+# Consecutive failed power polls before the entity is marked unavailable (rides out a single timeout)
+UNAVAILABLE_AFTER_FAILED_POLLS = 3
 
 
 async def async_setup_entry(
@@ -101,6 +105,9 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._polling = False
         # Set once the entity is being removed; stops in-flight polls from reconnecting
         self._closing = False
+        # Start one short of the threshold so a projector that's unreachable at startup
+        # goes unavailable on the first failed poll instead of the third
+        self._failed_polls = UNAVAILABLE_AFTER_FAILED_POLLS - 1
 
         self._state_change: str | None = None
         self._state_change_start: float | None = None
@@ -164,14 +171,14 @@ class ViewSonicProjector(MediaPlayerEntity):
         self._disconnect()
 
     async def async_turn_on(self) -> None:
-        await self._send_command(CMD_LIST['pwr_on'])
+        await self._async_control(CMD_LIST['pwr_on'], 'turn on')
         self._attr_state = MediaPlayerState.ON
         self._state_change = 'on'
         self._state_change_start = time.time()
         self.async_write_ha_state()
 
     async def async_turn_off(self) -> None:
-        await self._send_command(CMD_LIST['pwr_off'])
+        await self._async_control(CMD_LIST['pwr_off'], 'turn off')
         self._attr_state = MediaPlayerState.OFF
         self._state_change = 'off'
         self._state_change_start = time.time()
@@ -181,19 +188,37 @@ class ViewSonicProjector(MediaPlayerEntity):
         """Set volume level (0..1)."""
         cmd_vol = round(volume * self._max_vol)
         cmd_string = CMD_LIST['vol_set'] + bytes([cmd_vol, (cmd_vol + 137) & 0xFF])
-        await self._send_command(cmd_string)
+        await self._async_control(cmd_string, 'set volume')
         self._attr_volume_level = cmd_vol / self._max_vol
         self.async_write_ha_state()
 
     async def async_mute_volume(self, mute: bool) -> None:
-        await self._send_command(CMD_LIST['mute_on' if mute else 'mute_off'])
+        await self._async_control(CMD_LIST['mute_on' if mute else 'mute_off'], 'mute' if mute else 'unmute')
         self._attr_is_volume_muted = mute
         self.async_write_ha_state()
 
     async def async_select_source(self, source: str) -> None:
-        await self._send_command(CMD_LIST[f'src_{source}'])
+        # HA doesn't check the requested source against source_list
+        if source not in (self.source_list or []):
+            raise ServiceValidationError(
+                f"Unknown source '{source}'. Valid sources: {', '.join(self.source_list or [])}"
+            )
+        await self._async_control(CMD_LIST[f'src_{source}'], f'select source {source}')
         self._attr_source = source
         self.async_write_ha_state()
+
+    async def _async_control(self, command: bytes, action: str) -> None:
+        """Send a control command; raise if the projector didn't accept it.
+
+        Raising stops the caller before it updates the entity's state optimistically.
+        """
+        response = await self._send_command(command)
+        if response is None:
+            raise HomeAssistantError(f'Failed to {action}: projector at {self._host} did not respond')
+        if self._process_response(response) == 'cmd_unavailable':
+            # Per the protocol spec, this reply means the function is currently disabled
+            # (greyed out in the projector's own menu), e.g. no input or warming up/cooling down
+            raise HomeAssistantError(f'Cannot {action}: the function is currently disabled on the projector')
 
     async def _async_poll(self, now: datetime | None = None) -> None:
         """Timer callback: refresh state and push it to HA."""
@@ -276,9 +301,13 @@ class ViewSonicProjector(MediaPlayerEntity):
     async def async_update_power(self) -> None:
         pwr_status = await self._send_command(CMD_LIST['pwr?'])
         # The power query runs on every poll, so it decides availability
-        self._set_available(pwr_status is not None)
-        if not pwr_status:
+        if pwr_status is None:
+            self._failed_polls += 1
+            if self._failed_polls >= UNAVAILABLE_AFTER_FAILED_POLLS:
+                self._set_available(False)
             return
+        self._failed_polls = 0
+        self._set_available(True)
         power_status = self._process_response(pwr_status)
         if power_status in ('off', 'on', 'pwr_warming', 'pwr_cooling'):
             self._power_status = power_status
@@ -365,7 +394,11 @@ class ViewSonicProjector(MediaPlayerEntity):
         if header[1] != PACKET_MARKER or payload_len > MAX_PAYLOAD_LEN:
             # Not the start of a packet; the stream is out of sync
             raise ConnectionError(f'Malformed response header: {cls._bytes_to_readable_string(header)}')
-        return header + cls._recv_exact(sock, payload_len + 1)  # payload + checksum
+        packet = header + cls._recv_exact(sock, payload_len + 1)  # payload + checksum
+        # Checksum is the low byte of the sum of every byte except the first and the checksum itself
+        if sum(packet[1:-1]) & 0xFF != packet[-1]:
+            raise ConnectionError(f'Bad checksum in response: {cls._bytes_to_readable_string(packet)}')
+        return packet
 
     async def _send_command(self, command: bytes) -> bytes | None:
         """Send a command using the persistent connection."""
