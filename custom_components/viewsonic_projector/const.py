@@ -148,14 +148,16 @@ CMD_LIST = {
     "src?":            b'\x07\x14\x00\x05\x00\x34\x00\x00\x13\x01\x61'
 }
 
-STATUS_LIST = {
-    b'\x03\x14\x00\x00\x00\x14':             'cmd_ack',
-    b'\x00\x14\x00\x00\x00\x14':             'cmd_unavailable',  # Function disabled (greyed out) right now
-    b'\x05\x14\x00\x03\x00\x00\x00\x00\x17': 'off',
-    b'\x05\x14\x00\x03\x00\x00\x00\x01\x18': 'on',
-    b'\x05\x14\x00\x03\x00\x00\x00\x02\x19': 'pwr_warming',
-    b'\x05\x14\x00\x03\x00\x00\x00\x03\x1A': 'pwr_cooling',
-# Most other status are read here   ^^
+# Reply meaning the function is currently disabled (greyed out in the projector's own menu),
+# e.g. no input, or warming up/cooling down
+DISABLED_REPLY = b'\x00\x14\x00\x00\x00\x14'
+
+# Value byte of the power query reply
+POWER_STATES = {
+    0: 'off',
+    1: 'on',
+    2: 'pwr_warming',
+    3: 'pwr_cooling',
 }
 
 SOURCE_STATES = { 

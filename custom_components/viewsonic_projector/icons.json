@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "media_player": {
+      "projector": {
+        "default": "mdi:projector",
+        "state": {
+          "off": "mdi:projector-off"
+        }
+      }
+    }
+  }
+}

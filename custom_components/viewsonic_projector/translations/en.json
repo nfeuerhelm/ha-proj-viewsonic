@@ -46,6 +46,11 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Connection"
+      }
+    },
     "sensor": {
       "power_status": {
         "name": "Power status",

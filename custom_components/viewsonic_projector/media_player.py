@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import time
 from collections.abc import Callable
@@ -30,8 +31,9 @@ from .const import (
     DOMAIN,
     INTERVALS,
     PROJECTOR_MODELS,
+    DISABLED_REPLY,
+    POWER_STATES,
     SOURCE_STATES,
-    STATUS_LIST,
 )
 from .models import ViewSonicConfigEntry
 
@@ -63,6 +65,8 @@ class ViewSonicProjector(MediaPlayerEntity):
     # Entity takes the device's name (e.g. "ViewSonic Projector")
     _attr_has_entity_name = True
     _attr_name = None
+    # Icons per state come from icons.json
+    _attr_translation_key = "projector"
     # Polling is driven by our own interval timer (see async_added_to_hass)
     _attr_should_poll = False
     _attr_supported_features = (
@@ -114,14 +118,10 @@ class ViewSonicProjector(MediaPlayerEntity):
         # Callbacks run after each poll (used by entities that mirror projector data)
         self._update_listeners: list[Callable[[], None]] = []
 
-        self._round_robin = 0
-
-    @property
-    def icon(self) -> str:
-        """Return a custom icon based on power state."""
-        if self._attr_state == MediaPlayerState.ON:
-            return "mdi:projector"
-        return "mdi:projector-off"
+        # Reduce-traffic mode queries one of these per poll, in turn
+        self._round_robin_updates = itertools.cycle(
+            (self.async_update_volume, self.async_update_mute, self.async_update_source)
+        )
 
     @property
     def power_status(self) -> str | None:
@@ -143,18 +143,6 @@ class ViewSonicProjector(MediaPlayerEntity):
     def is_connected(self) -> bool:
         """Return True if the socket connection is active."""
         return self._client.is_connected
-
-    @property
-    def round_robin(self) -> int:
-        _max = 2
-
-        rtn = self._round_robin
-
-        self._round_robin += 1
-        if self._round_robin > _max:
-            self._round_robin = 0
-
-        return rtn
 
     async def async_added_to_hass(self) -> None:
         """Start the polling timer once the entity is registered."""
@@ -212,9 +200,7 @@ class ViewSonicProjector(MediaPlayerEntity):
         response = await self._client.async_send(command)
         if response is None:
             raise HomeAssistantError(f'Failed to {action}: projector at {self._host} did not respond')
-        if self._process_response(response) == 'cmd_unavailable':
-            # Per the protocol spec, this reply means the function is currently disabled
-            # (greyed out in the projector's own menu), e.g. no input or warming up/cooling down
+        if response == DISABLED_REPLY:
             raise HomeAssistantError(f'Cannot {action}: the function is currently disabled on the projector')
 
     async def _async_poll(self, now: datetime | None = None) -> None:
@@ -243,13 +229,7 @@ class ViewSonicProjector(MediaPlayerEntity):
             _LOGGER.debug("Media Player On")
             if self._reduce_traffic:
                 await asyncio.sleep(INTERVALS['slow_command'])
-                match self.round_robin:
-                    case 0:
-                        await self.async_update_volume()
-                    case 1:
-                        await self.async_update_mute()
-                    case 2:
-                        await self.async_update_source()
+                await next(self._round_robin_updates)()
             else:
                 await asyncio.sleep(INTERVALS['command'])
                 await self.async_update_volume()
@@ -259,17 +239,22 @@ class ViewSonicProjector(MediaPlayerEntity):
                 await self.async_update_source()
 
     async def _async_query_value(self, command: bytes, what: str) -> tuple[bool, int | None]:
-        """Send a query and return (got_reply, value).
-
-        value is None when the projector reports the function as disabled (e.g. no input).
-        got_reply is False when there was no usable reply, so the caller keeps its last value.
-        """
+        """Send a query and return (got_reply, value). See _parse_value."""
         response = await self._client.async_send(command)
         if response is None:
             return False, None
+        return self._parse_value(response, what)
+
+    @staticmethod
+    def _parse_value(response: bytes, what: str) -> tuple[bool, int | None]:
+        """Return (got_reply, value) for a query reply.
+
+        value is None when the projector reports the function as disabled (e.g. no input).
+        got_reply is False when the reply isn't usable, so the caller keeps its last value.
+        """
         if len(response) > VALUE_INDEX and response[0] == VALUE_REPLY_TYPE:
             return True, response[VALUE_INDEX]
-        if self._process_response(response) == 'cmd_unavailable':
+        if response == DISABLED_REPLY:
             return True, None
         _LOGGER.warning('Unexpected %s response: %s', what, bytes_to_readable_string(response))
         return False, None
@@ -302,11 +287,17 @@ class ViewSonicProjector(MediaPlayerEntity):
             if self._failed_polls >= UNAVAILABLE_AFTER_FAILED_POLLS:
                 self._set_available(False)
             return
+        # Any reply means the projector is reachable, even one we can't use
         self._failed_polls = 0
         self._set_available(True)
-        power_status = self._process_response(pwr_status)
-        if power_status in ('off', 'on', 'pwr_warming', 'pwr_cooling'):
-            self._power_status = power_status
+        got_reply, value = self._parse_value(pwr_status, 'power')
+        if not got_reply or value is None:
+            return
+        power_status = POWER_STATES.get(value)
+        if power_status is None:
+            _LOGGER.warning('Unknown power status code: %s', value)
+            return
+        self._power_status = power_status
         match power_status:
             # Cooling down is on its way off; warming up is on its way on
             case 'off' | 'pwr_cooling':
@@ -337,6 +328,3 @@ class ViewSonicProjector(MediaPlayerEntity):
             and self._state_change_start is not None
             and (time.time() - self._state_change_start) < STATE_CHANGE_GRACE
         )
-
-    def _process_response(self, response: bytes) -> str | bool:
-        return STATUS_LIST.get(response, False)
